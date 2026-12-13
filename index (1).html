@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Personal Expense Tracker</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:#f8fafc;color:#0f172a;font:14px Inter,"Segoe UI",system-ui,sans-serif;padding:22px 14px}
+    main{max-width:420px;margin:0 auto}
+    .mono,input,header small{font-family:"JetBrains Mono","Cascadia Mono",Consolas,monospace}
+    header{background:#0f172a;color:#fff;border-radius:14px;padding:19px 18px 18px}
+    header small{color:#34d399;letter-spacing:2px;font-size:10px}
+    h1{font-size:17px;margin:4px 0 14px}
+    .pill{display:inline-block;background:#1e293b;border:1px solid #334155;border-radius:7px;padding:5px 11px;margin-right:8px;color:#94a3b8;font-size:10.5px}
+    .pill b{color:#fff;font-family:Consolas,monospace}.pill b.g{color:#34d399}
+    nav{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:22px 0}
+    button{font:500 10.5px inherit;font-family:inherit;font-size:11px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px;color:#334155;cursor:pointer}
+    button span{color:#64748b;margin-right:5px}
+    button.on,button.primary{background:#0f172a;border-color:#0f172a;color:#fff}
+    button.exit,button.exit span{color:#be123c}button.exit{background:#fff1f2;border-color:#fecdd3}
+    section{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:18px;box-shadow:0 1px 3px #0f172a14}
+    .top{display:flex;justify-content:space-between;align-items:baseline}
+    h2{font-size:15px}.top em{font:normal 10px Consolas,monospace;color:#64748b}
+    label{display:block;margin:16px 0 5px;font-weight:500;font-size:11.5px;color:#334155}
+    label i{font-style:normal;color:#94a3b8;font-weight:400}
+    input{width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:10px 13px;font-size:12px;outline:none}
+    input:focus{border-color:#0f172a}input::placeholder{color:#9ca3af}
+    .row{display:flex;gap:11px;margin-top:21px}.row button{padding:10px 17px}
+    #msg{margin-top:12px;font-weight:600;min-height:1em}.ok{color:#059669}.bad{color:#be123c}
+    .item{border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-top:9px;font-size:12px;overflow-wrap:anywhere}
+    .item div{display:flex;justify-content:space-between;gap:8px;font-weight:600}.item p{color:#64748b;margin-top:3px}
+    .total{font:700 22px Consolas,monospace;margin-top:14px}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <small>C-LOGIC WEB EDITION</small>
+      <h1>PERSONAL EXPENSE TRACKER</h1>
+      <span class="pill">Stored: <b id="cnt"></b></span>
+      <span class="pill">Next ID: <b class="g" id="nid"></b></span>
+    </header>
+    <nav id="nav"></nav>
+    <section id="view"></section>
+  </main>
+
+  <script>
+    const KEY='expense_tracker_v1',MAX=500;
+    let db={t:[],next:1};
+    try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.t))db=s}catch(e){}
+    const $=i=>document.getElementById(i);
+    const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){return false}};
+    const stats=()=>{$('cnt').textContent=db.t.length+' / '+MAX;$('nid').textContent=db.next};
+    const say=(m,ok)=>{$('msg').textContent=m;$('msg').className=ok?'ok':'bad'};
+    function validDate(d){
+      const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(d);if(!m)return false;
+      const y=+m[1],mo=+m[2],day=+m[3];
+      if(y<1||mo<1||mo>12)return false;
+      let max=[4,6,9,11].includes(mo)?30:31;
+      if(mo===2)max=(y%400===0||(y%4===0&&y%100!==0))?29:28;
+      return day>=1&&day<=max
+    }
+    const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
+    function card(x){
+      const c=document.createElement('div');c.className='item';
+      const h=document.createElement('div'),a=document.createElement('span'),b=document.createElement('span'),p=document.createElement('p');
+      a.textContent='#'+x.id+'  '+x.category;b.textContent=x.amount.toFixed(2);p.textContent=x.date+' · '+x.note;
+      h.append(a,b);c.append(h,p);return c
+    }
+    function list(a,empty){
+      const o=$('out');o.textContent='';
+      if(!a.length){say(empty);return}
+      $('msg').textContent='';a.forEach(x=>o.append(card(x)))
+    }
+    const head=(t,r)=>`<div class="top"><h2>${t}</h2><em>${r||''}</em></div>`;
+    const form=(label,id,ph,max,btn)=>`<form id="f"><label for="${id}">${label}</label><input id="${id}" placeholder="${ph}" maxlength="${max}" autocomplete="off"><div class="row"><button class="primary">${btn}</button></div></form><p id="msg"></p><div id="out"></div>`;
+    const views=[
+      ['Add Expense',()=>{
+        $('view').innerHTML=head('1. Add Expense','Max 500 entries')+`<form id="f" novalidate>
+        <label for="d">Enter Date (YYYY-MM-DD)</label><input id="d" maxlength="10" placeholder="${today()}" autocomplete="off">
+        <label for="c">Enter Category <i>(max 19 chars)</i></label><input id="c" maxlength="19" placeholder="Food" autocomplete="off">
+        <label for="a">Enter Amount</label><input id="a" inputmode="decimal" placeholder="250.00" autocomplete="off">
+        <label for="n">Enter Note <i>(max 99 chars)</i></label><input id="n" maxlength="99" placeholder="Lunch with team" autocomplete="off">
+        <div class="row"><button class="primary">Save Expense</button><button type="button" id="td">Use Today's Date</button></div></form><p id="msg"></p>`;
+        $('td').onclick=()=>$('d').value=today();
+        $('f').onsubmit=e=>{
+          e.preventDefault();if(db.t.length>=MAX)return say('Storage Full!');
+          const date=$('d').value.trim(),category=$('c').value.trim(),raw=$('a').value.trim(),amount=Number(raw),note=$('n').value.trim();
+          if(!validDate(date))return say('Invalid Date!');if(!category)return say('Enter Category!');
+          if(!raw||!isFinite(amount)||amount<=0)return say('Invalid Amount!');if(!note)return say('Enter Note!');
+          const id=db.next++;db.t.push({id,date,category,amount,note});
+          if(!save()){db.t.pop();db.next--;return say('File Error!')}
+          $('f').reset();stats();say('Expense Added! ID: '+id,true)
+        }
+      }],
+      ['Show Expenses',()=>{
+        $('view').innerHTML=head('2. All Expenses',db.t.length+' entries')+'<p id="msg"></p><div id="out"></div>';
+        list(db.t,'No Expenses Found!')
+      }],
+      ['Search Category',()=>{
+        $('view').innerHTML=head('3. Search Category')+form('Enter Category','q','Food',19,'Search');
+        $('f').onsubmit=e=>{e.preventDefault();const q=$('q').value.trim();list(db.t.filter(x=>x.category===q),'No Expense Found!')}
+      }],
+      ['Monthly Summary',()=>{
+        $('view').innerHTML=head('4. Monthly Summary')+form('Enter Month (YYYY-MM)','q',today().slice(0,7),7,'Show Total');
+        $('f').onsubmit=e=>{
+          e.preventDefault();const q=$('q').value.trim();$('out').textContent='';
+          if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(q))return say('Invalid Month!');
+          say('Total Expense for '+q,true);const d=document.createElement('div');d.className='total';
+          d.textContent=db.t.filter(x=>x.date.startsWith(q)).reduce((s,x)=>s+x.amount,0).toFixed(2);$('out').append(d)
+        }
+      }],
+      ['Delete Expense',()=>{
+        $('view').innerHTML=head('5. Delete Expense')+form('Enter Expense ID','q','1',9,'Delete');
+        $('f').onsubmit=e=>{
+          e.preventDefault();const i=db.t.findIndex(x=>String(x.id)===$('q').value.trim());
+          if(i<0)return say('Expense Not Found!');const[x]=db.t.splice(i,1);
+          if(!save()){db.t.splice(i,0,x);return say('File Error!')}
+          stats();$('f').reset();say('Expense Deleted!',true)
+        }
+      }],
+      ['Exit',()=>{
+        save();$('view').innerHTML=head('Data Saved. Goodbye!')+'<p id="msg">You can close this window.</p>';window.close()
+      }]
+    ];
+    views.forEach(([name,show],i)=>{
+      const b=document.createElement('button');b.innerHTML=`<span>${i+1}.</span>${name}`;
+      if(i===5)b.className='exit';
+      b.onclick=()=>{[...$('nav').children].forEach(x=>x.classList.remove('on'));if(i<5)b.classList.add('on');show()};
+      $('nav').append(b)
+    });
+    stats();$('nav').firstChild.click();
+  </script>
+</body>
+</html>
